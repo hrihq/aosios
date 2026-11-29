@@ -25,35 +25,43 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null
           yes | "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;37.0.0"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Download apktool
+        run: curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
 
-      - name: Create signing keystore
+      - name: Download reference APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download base-hyperios --repo hrihq/aosios --pattern '*.apk' --dir base
+
+      - name: Rename
         run: |
+          java -jar apktool.jar d -f -o decoded base/HyperiOS-v1.0.0.apk
+          sed -i 's/>HyperiOS</>AOSiOS</' decoded/res/values/strings.xml
+          grep -q '<string name="app_name">AOSiOS</string>' decoded/res/values/strings.xml
+          java -jar apktool.jar b -o unsigned.apk decoded
+
+      - name: Align and sign
+        run: |
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/zipalign" -p -f 4 unsigned.apk aligned.apk
           keytool -genkeypair -keystore aosios.jks \
             -storepass aosios123 -keypass aosios123 \
             -alias aosios -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=AOSiOS"
+          "$BT/apksigner" sign --ks aosios.jks \
+            --ks-pass pass:aosios123 --key-pass pass:aosios123 \
+            --ks-key-alias aosios --out app-release.apk aligned.apk
 
-      - name: Build signed release APK
-        env:
-          AOSIOS_KEYSTORE: ${{ github.workspace }}/aosios.jks
-          AOSIOS_STORE_PASSWORD: aosios123
-          AOSIOS_KEY_ALIAS: aosios
-          AOSIOS_KEY_PASSWORD: aosios123
+      - name: Verify
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon
-
-      - name: Verify APK
-        run: |
-          APK=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
-          unzip -p "$APK" META-INF/xposed/java_init.list
-          unzip -p "$APK" META-INF/xposed/module.prop
-          unzip -l "$APK" | grep META-INF/xposed
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          "$BT/apksigner" verify --verbose app-release.apk
+          "$BT/aapt2" dump badging app-release.apk | grep "application-label:'AOSiOS'"
+          unzip -p app-release.apk META-INF/xposed/java_init.list
+          unzip -l app-release.apk | grep META-INF/xposed
 
       - uses: actions/upload-artifact@v4
         with:
           name: aosios-release
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app-release.apk
           if-no-files-found: error

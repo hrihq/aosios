@@ -1,46 +1,23 @@
 # AOSiOS
 
-LSPosed/Xposed module that replaces the bottom navbar of **YouTube**, **WhatsApp** and **Instagram** with a small liquid-glass style bar. Icons are rasterized from the host app's own tab drawables at runtime; taps are forwarded to the original tabs.
+Identical to the supplied `HyperiOS-v1.0.0.apk`; only the displayed app name is changed to **AOSiOS**. Dex code, Xposed entry points, scope, assets and native libraries are untouched.
 
 ## Build
 
-GitHub Actions builds a **signed** `app-release.apk` on every push. Download it from the workflow artifact.
+GitHub Actions downloads the reference APK from the `base-hyperios` release asset, patches the `app_name` string with apktool, rebuilds, signs, and uploads `aosios-release` → `app-release.apk`.
 
-Local (unsigned unless you set the signing env vars):
-
-```bash
-./gradlew :app:assembleRelease
-```
-
-APK: `app/build/outputs/apk/release/app-release.apk` (signed in CI) or `app-release-unsigned.apk` locally.
+Download from the workflow artifact: https://github.com/hrihq/aosios/actions
 
 ## Install
 
-1. Install LSPosed (API 102+, e.g. recent LSPosed).
-2. Install the signed APK from the GitHub Actions artifact.
-3. Enable **AOSiOS** in LSPosed and check the scope: YouTube, WhatsApp, Instagram.
-4. Force-stop and reopen the target apps.
+1. Install LSPosed.
+2. Uninstall any previous AOSiOS/HyperiOS build (signature differs per CI run).
+3. Install the signed `app-release.apk`.
+4. Enable **AOSiOS** in LSPosed; scope is taken from the reference APK (`YouTube`, `WhatsApp`, `Instagram`, MIUI/system apps, `system_server`).
+5. Force-stop and reopen the target apps.
 
-## Per-app toggles
+## Notes
 
-Module reads remote SharedPreferences group `aosios_prefs`; missing keys default to `true`:
-
-- `youtube`
-- `whatsapp`
-- `instagram`
-
-## What is implemented
-
-- Hooks `View.onAttachedToWindow` in the three scoped apps.
-- Finds stock nav by resource id (`bottom_bar_container`, `pivot_bar`, `tab_bar`) or class (`WDSBottomBar`), hides it, injects a `FrameLayout` tagged `aosios_overlay`.
-- Extracts tab `Drawable`s, renders active/inactive bitmaps, forwards clicks via `performClick()`.
-- YouTube: zeroes bottom system inset on player containers.
-- Rounded translucent bar with optional `RenderEffect` blur on API 31+.
-
-## Skipped on purpose
-
-- No Compose / full liquid-glass shader pill.
-- No settings UI, no per-tab reordering, no badge mirroring.
-- No crash-recovery UI.
-
-Add these only when the minimal bar proves too plain.
+- Internal package stays `dev.hyperios.app` — changing it would break the wired Xposed entries (`dev.hyperios.app.PhysicsHook`, `dev.hyperios.app.toggles.LiquidTogglesHook`). Only the launcher label differs, as requested.
+- Keystore is generated per run, so every artifact has a different signature.
+- Reference APK is hosted as a release asset to keep Git history small.
