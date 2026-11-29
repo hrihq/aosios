@@ -27,14 +27,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build release APK
+      - name: Create signing keystore
+        run: |
+          keytool -genkeypair -keystore aosios.jks \
+            -storepass aosios123 -keypass aosios123 \
+            -alias aosios -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AOSiOS"
+
+      - name: Build signed release APK
+        env:
+          AOSIOS_KEYSTORE: ${{ github.workspace }}/aosios.jks
+          AOSIOS_STORE_PASSWORD: aosios123
+          AOSIOS_KEY_ALIAS: aosios
+          AOSIOS_KEY_PASSWORD: aosios123
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Verify Xposed metadata
+      - name: Verify APK
         run: |
-          APK=app/build/outputs/apk/release/app-release-unsigned.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
           unzip -p "$APK" META-INF/xposed/java_init.list
           unzip -p "$APK" META-INF/xposed/module.prop
           unzip -l "$APK" | grep META-INF/xposed
@@ -42,5 +55,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: aosios-release
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

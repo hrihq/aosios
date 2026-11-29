@@ -4,20 +4,20 @@ LSPosed/Xposed module that replaces the bottom navbar of **YouTube**, **WhatsApp
 
 ## Build
 
-GitHub Actions builds `app-release-unsigned.apk` on every push. Download it from the workflow artifact.
+GitHub Actions builds a **signed** `app-release.apk` on every push. Download it from the workflow artifact.
 
-Local:
+Local (unsigned unless you set the signing env vars):
 
 ```bash
 ./gradlew :app:assembleRelease
 ```
 
-APK: `app/build/outputs/apk/release/app-release-unsigned.apk`
+APK: `app/build/outputs/apk/release/app-release.apk` (signed in CI) or `app-release-unsigned.apk` locally.
 
 ## Install
 
 1. Install LSPosed (API 102+, e.g. recent LSPosed).
-2. Install the unsigned APK (sign it first if your installer requires it).
+2. Install the signed APK from the GitHub Actions artifact.
 3. Enable **AOSiOS** in LSPosed and check the scope: YouTube, WhatsApp, Instagram.
 4. Force-stop and reopen the target apps.
 
