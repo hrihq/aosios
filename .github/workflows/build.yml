@@ -33,11 +33,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release download base-hyperios --repo hrihq/aosios --pattern '*.apk' --dir base
 
-      - name: Rename
+      - name: Decode and patch
         run: |
           java -jar apktool.jar d -f -o decoded base/HyperiOS-v1.0.0.apk
-          sed -i 's/>HyperiOS</>AOSiOS</' decoded/res/values/strings.xml
-          grep -q '<string name="app_name">AOSiOS</string>' decoded/res/values/strings.xml
+          python3 scripts/patch_apk.py decoded
           java -jar apktool.jar b -o unsigned.apk decoded
 
       - name: Align and sign
@@ -56,9 +55,9 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/37.0.0"
           "$BT/apksigner" verify --verbose app-release.apk
+          "$BT/aapt2" dump badging app-release.apk | grep "package: name='berr.aosios.fact'"
           "$BT/aapt2" dump badging app-release.apk | grep "application-label:'AOSiOS'"
-          unzip -p app-release.apk META-INF/xposed/java_init.list
-          unzip -l app-release.apk | grep META-INF/xposed
+          test "$(unzip -p app-release.apk META-INF/xposed/java_init.list | head -1)" = "berr.aosios.fact.PhysicsHook"
 
       - uses: actions/upload-artifact@v4
         with:
