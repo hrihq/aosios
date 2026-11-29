@@ -76,6 +76,7 @@ final class NavOverlay {
 
             Bar bar = build(decor, tabs);
             if (bar == null) return;
+            android.util.Log.i("AOSiOS", pkg + " injecting, tabs=" + tabs.size());
 
             decor.addView(bar.root, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -280,13 +281,9 @@ final class NavOverlay {
         host.setClipToPadding(false);
         host.setElevation(dp(c, 14));
         host.setOutlineProvider(rounded(barRadius));
-
-        View glass = new View(c);
-        glass.setBackground(new GlassDrawable(barRadius, dp(c, 1), dark));
-        glass.setOutlineProvider(rounded(barRadius));
-        glass.setClipToOutline(true);
-        host.addView(glass, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Glass is the host background: a MATCH_PARENT child would be measured against the
+        // screen and cover the whole window.
+        host.setBackground(new GlassDrawable(barRadius, dp(c, 1), dark));
 
         View indicator = new View(c);
         GradientDrawable pill = new GradientDrawable();
@@ -305,7 +302,7 @@ final class NavOverlay {
         content.setGravity(Gravity.CENTER_VERTICAL);
         content.setPadding(pad, pad, pad, pad);
         host.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         List<ImageView> icons = new ArrayList<>(tabs.size());
         int initial = 0;
@@ -322,10 +319,14 @@ final class NavOverlay {
             icons.add(iv);
         }
 
-        FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        int hostW = tabs.size() * itemW + pad * 2;
+        int hostH = itemH + pad * 2;
+        int maxW = c.getResources().getDisplayMetrics().widthPixels - dp(c, 32);
+        if (hostW > maxW) hostW = maxW;
+        FrameLayout.LayoutParams hostLp = new FrameLayout.LayoutParams(hostW, hostH);
         hostLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
         root.addView(host, hostLp);
+        android.util.Log.i("AOSiOS", "bar " + hostW + "x" + hostH + " tabs=" + tabs.size());
 
         Bar bar = new Bar(root, indicator, icons, tabs, itemW, iconPx, dark, initial);
         for (int i = 0; i < icons.size(); i++) {
