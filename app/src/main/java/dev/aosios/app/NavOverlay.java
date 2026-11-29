@@ -20,12 +20,15 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewParent;
 import android.view.WindowInsets;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
@@ -84,6 +87,7 @@ final class NavOverlay {
                     Gravity.BOTTOM));
 
             hideStock(view, pkg, decor);
+            keepHidden(view, pkg, decor);
         } catch (Throwable ignored) {
             // A cosmetic hook must never break the host app.
         }
@@ -127,12 +131,53 @@ final class NavOverlay {
 
     private static void hideStock(View view, String pkg, ViewGroup decor) {
         fade(view);
+
+        // Some apps wrap the tabs in a row inside the nav container; fade the whole chain so the
+        // selection pill and background go too.
+        ViewGroup row = rowFor(view, pkg, decor);
+        if (row != null) {
+            View cursor = row;
+            for (int depth = 0; depth < 4 && cursor != null && cursor != decor; depth++) {
+                fade(cursor);
+                if (cursor == view) break;
+                ViewParent parent = cursor.getParent();
+                cursor = parent instanceof View ? (View) parent : null;
+            }
+        }
+
         if (pkg.equals("com.google.android.youtube")) {
             fadeById(decor, pkg, "bottom_bar_container");
             fadeById(decor, pkg, "pivot_bar");
         } else if (pkg.equals("com.instagram.android")) {
             fadeById(decor, pkg, "tab_bar");
         }
+    }
+
+    /**
+     * Instagram (and others) re-inflate their tab bar on fragment changes and reset alpha, which
+     * leaves the stock bar visible under the overlay. Re-assert the hide for a while.
+     */
+    private static void keepHidden(final View original, final String pkg, final ViewGroup decor) {
+        final Handler handler = new Handler(Looper.getMainLooper());
+        handler.postDelayed(new Runnable() {
+            int ticks;
+
+            @Override
+            public void run() {
+                if (ticks++ > 240) return;
+                if (decor.findViewWithTag(TAG) == null || !original.isAttachedToWindow()) return;
+
+                fade(original);
+                ViewGroup row = rowFor(original, pkg, decor);
+                if (row != null) fade(row);
+                for (int id : navIds(decor.getContext(), pkg)) {
+                    if (id == 0) continue;
+                    View v = decor.findViewById(id);
+                    if (v != null) fade(v);
+                }
+                handler.postDelayed(this, 250L);
+            }
+        }, 250L);
     }
 
     private static void fadeById(ViewGroup decor, String pkg, String name) {
@@ -285,6 +330,13 @@ final class NavOverlay {
         // screen and cover the whole window.
         host.setBackground(new GlassDrawable(barRadius, dp(c, 1), dark));
 
+        // Real backdrop: records the app's own view tree, blurs and refracts it with the AGSL
+        // shader. The gradient above stays as the fallback if the shader cannot run.
+        GlassLayer glassLayer = new GlassLayer(c, barRadius);
+        glassLayer.setSource(sourceView(decor));
+        host.addView(glassLayer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         View indicator = new View(c);
         GradientDrawable pill = new GradientDrawable();
         pill.setShape(GradientDrawable.RECTANGLE);
@@ -338,6 +390,15 @@ final class NavOverlay {
         }
         bar.applyIcons();
         return bar;
+    }
+
+    private static View sourceView(ViewGroup decor) {
+        try {
+            View content = decor.findViewById(android.R.id.content);
+            if (content != null) return content;
+        } catch (Throwable ignored) {
+        }
+        return decor.getChildCount() > 0 ? decor.getChildAt(0) : decor;
     }
 
     private static ViewOutlineProvider rounded(final int radius) {
